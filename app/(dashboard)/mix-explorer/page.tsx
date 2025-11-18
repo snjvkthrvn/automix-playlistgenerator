@@ -16,20 +16,6 @@ async function fetchTopTracks() {
   return data.tracks as SpotifyTrack[]
 }
 
-async function fetchAudioFeatures(trackIds: string[]) {
-  if (trackIds.length === 0) return {}
-  const res = await fetch(
-    `/api/spotify/get-audio-features?ids=${trackIds.join(",")}`
-  )
-  if (!res.ok) return {}
-  const data = await res.json()
-  const features: Record<string, any> = {}
-  data.audio_features?.forEach((f: any) => {
-    if (f) features[f.id] = f
-  })
-  return features
-}
-
 export default function MixExplorerPage() {
   const [bpmRange, setBpmRange] = useState<[number, number]>([60, 200])
   const [energy, setEnergy] = useState(0.5)
@@ -45,19 +31,9 @@ export default function MixExplorerPage() {
     queryFn: fetchTopTracks,
   })
 
-  const trackIds = tracks?.map((t) => t.id) || []
-  const {
-    data: audioFeatures,
-    isLoading: loadingFeatures,
-  } = useQuery({
-    queryKey: ["audio-features", trackIds],
-    queryFn: () => fetchAudioFeatures(trackIds),
-    enabled: trackIds.length > 0,
-  })
-
-  // Filter tracks based on criteria
+  // Filter tracks based on criteria (audio features are now included in tracks)
   const filteredTracks = tracks?.filter((track) => {
-    const features = audioFeatures?.[track.id]
+    const features = track.audio_features
     if (!features) return true
 
     if (features.tempo) {
@@ -128,7 +104,7 @@ export default function MixExplorerPage() {
         </div>
 
         <div className="lg:col-span-3">
-          {isLoading || loadingFeatures ? (
+          {isLoading ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 9 }).map((_, i) => (
                 <Skeleton key={i} className="aspect-square w-full" />
@@ -137,14 +113,13 @@ export default function MixExplorerPage() {
           ) : filteredTracks && filteredTracks.length > 0 ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredTracks.map((track) => {
-                const features = audioFeatures?.[track.id]
                 const mixScore = computeMixScore(track)
                 return (
                   <TrackCard
                     key={track.id}
                     track={track}
                     mixScore={mixScore}
-                    audioFeatures={features}
+                    audioFeatures={track.audio_features}
                   />
                 )
               })}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
-import { getSpotifyClient } from '@/lib/spotify';
+import { getSpotifyClient, enrichTracksWithAudioFeatures } from '@/lib/spotify';
 
 /**
  * GET /api/spotify/get-recommendations
@@ -71,8 +71,14 @@ export async function GET(request: NextRequest) {
 
     const response = await spotify.getRecommendations(options);
 
+    // Enrich tracks with audio features for mix scoring
+    let tracks = response.body.tracks || [];
+    if (tracks.length > 0) {
+      tracks = await enrichTracksWithAudioFeatures(tracks as any, spotify);
+    }
+
     return NextResponse.json({
-      tracks: response.body.tracks,
+      tracks,
       seeds: response.body.seeds,
     });
   } catch (error: any) {

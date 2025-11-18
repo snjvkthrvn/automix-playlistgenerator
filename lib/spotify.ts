@@ -71,3 +71,67 @@ export interface SpotifyArtist {
   };
 }
 
+/**
+ * Enriches an array of tracks with audio features from Spotify
+ * Fetches audio features in batches (max 100 per request) and attaches them to tracks
+ *
+ * @param tracks - Array of Spotify tracks to enrich
+ * @param spotify - Configured Spotify Web API client
+ * @returns Tracks with audio_features populated
+ */
+export async function enrichTracksWithAudioFeatures(
+  tracks: SpotifyTrack[],
+  spotify: SpotifyWebApi
+): Promise<SpotifyTrack[]> {
+  if (tracks.length === 0) return tracks;
+
+  try {
+    // Extract track IDs
+    const trackIds = tracks.map((track) => track.id);
+
+    // Spotify API allows max 100 tracks per request
+    const batchSize = 100;
+    const batches: string[][] = [];
+
+    for (let i = 0; i < trackIds.length; i += batchSize) {
+      batches.push(trackIds.slice(i, i + batchSize));
+    }
+
+    // Fetch audio features in batches
+    const allAudioFeatures = await Promise.all(
+      batches.map((batch) => spotify.getAudioFeaturesForTracks(batch))
+    );
+
+    // Flatten results
+    const audioFeaturesMap = new Map<string, any>();
+    allAudioFeatures.forEach((response) => {
+      response.body.audio_features?.forEach((features) => {
+        if (features && features.id) {
+          audioFeaturesMap.set(features.id, {
+            tempo: features.tempo,
+            key: features.key,
+            mode: features.mode,
+            energy: features.energy,
+            danceability: features.danceability,
+            valence: features.valence,
+            acousticness: features.acousticness,
+            instrumentalness: features.instrumentalness,
+            liveness: features.liveness,
+            speechiness: features.speechiness,
+          });
+        }
+      });
+    });
+
+    // Attach audio features to tracks
+    return tracks.map((track) => ({
+      ...track,
+      audio_features: audioFeaturesMap.get(track.id),
+    }));
+  } catch (error) {
+    console.error('Error fetching audio features:', error);
+    // Return tracks without audio features if fetch fails
+    return tracks;
+  }
+}
+
